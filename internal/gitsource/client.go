@@ -94,9 +94,18 @@ func submoduleUpdateArgs(site *config.Site) []string {
 }
 
 // gitEnv builds the minimal environment for git: writable HOME, no global or
-// system config, no terminal prompts, and — when the site has a token — an
-// http.extraHeader scoped to the repo's origin, passed via GIT_CONFIG_*
-// (invisible to ps, never on disk).
+// system config, no terminal prompts, and config passed via GIT_CONFIG_*
+// (invisible to ps, never on disk). Git keeps GIT_CONFIG_COUNT and its pairs
+// when it runs commands inside a submodule, so this config reaches submodule
+// fetches too.
+//
+// The config always sets fetch.prune, so every fetch, submodule fetches
+// included, drops remote-tracking refs whose branch is gone upstream. Without
+// it the cached clone keeps them forever, and a branch renamed upstream from
+// "x" to "x/y" makes every later fetch fail with "cannot lock ref", because
+// refs/remotes/origin/x cannot be a ref and a directory at once. When the
+// site has a token, the config also carries an http.extraHeader scoped to
+// the repo's origin.
 func (c *Client) gitEnv(site *config.Site) ([]string, error) {
 	env := []string{
 		"PATH=" + os.Getenv("PATH"),
@@ -107,20 +116,23 @@ func (c *Client) gitEnv(site *config.Site) ([]string, error) {
 		"GIT_TERMINAL_PROMPT=0",
 		"LANG=C",
 	}
-	if site.Token == "" {
-		return env, nil
+	cfg := [][2]string{{"fetch.prune", "true"}}
+	if site.Token != "" {
+		u, err := url.Parse(site.Repo)
+		if err != nil {
+			return nil, fmt.Errorf("parse repo url: %w", err)
+		}
+		header := "AUTHORIZATION: Basic " +
+			base64.StdEncoding.EncodeToString([]byte("x-access-token:"+site.Token))
+		cfg = append(cfg, [2]string{fmt.Sprintf("http.%s://%s/.extraHeader", u.Scheme, u.Host), header})
 	}
-	u, err := url.Parse(site.Repo)
-	if err != nil {
-		return nil, fmt.Errorf("parse repo url: %w", err)
+	env = append(env, fmt.Sprintf("GIT_CONFIG_COUNT=%d", len(cfg)))
+	for i, kv := range cfg {
+		env = append(env,
+			fmt.Sprintf("GIT_CONFIG_KEY_%d=%s", i, kv[0]),
+			fmt.Sprintf("GIT_CONFIG_VALUE_%d=%s", i, kv[1]),
+		)
 	}
-	header := "AUTHORIZATION: Basic " +
-		base64.StdEncoding.EncodeToString([]byte("x-access-token:"+site.Token))
-	env = append(env,
-		"GIT_CONFIG_COUNT=1",
-		fmt.Sprintf("GIT_CONFIG_KEY_0=http.%s://%s/.extraHeader", u.Scheme, u.Host),
-		"GIT_CONFIG_VALUE_0="+header,
-	)
 	return env, nil
 }
 

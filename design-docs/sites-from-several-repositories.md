@@ -2,7 +2,7 @@
 title: Sites built from several repositories
 summary: How a site gathers pages from other repositories, and why a push to any of them rebuilds the site.
 weight: 5
-lastmod: 2026-11-02
+lastmod: 2026-11-30
 ---
 
 Most sites live in a single repository. This design-docs site is different:
@@ -37,6 +37,11 @@ any site.
 The builder's single token reaches private repositories on GitHub, so a
 private submodule on GitHub works. A private submodule hosted anywhere else
 would need its own credentials, which the builder does not provide.
+
+The builder keeps a copy of each project between builds, and drops any
+branch that the project has since deleted. A project can therefore rename a
+branch, for example from `passkeys` to `passkeys/own-computer`, without
+stopping the site from building.
 
 The design-docs site checks each project's pages against its own rules as it
 builds, and a page that breaks them fails the build. As with any failed build,
