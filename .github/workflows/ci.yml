@@ -33,7 +33,8 @@ jobs:
           platforms: linux/amd64
           push: false
 
-  # The server bundle in deploy/apps/orchestrator/ must pass the checks a
+  # The server bundle in server-instance-template's apps/orchestrator/ must
+  # pass, with this repository's sites and routes example, the checks a
   # server repo's CI runs: the route renderer, consistency, image pins,
   # compose config and, once the template's scaffold ships it, Caddy's own
   # adapter, which catches an import of a snippet nothing defines.

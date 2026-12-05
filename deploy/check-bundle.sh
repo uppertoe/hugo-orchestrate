@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
-# check-bundle.sh: install deploy/apps/orchestrator/ into a fresh copy of
-# server-instance-template, add one site block as the static-site template's
-# `make snippet` writes it, and run the server's own checks over the result:
+# check-bundle.sh: switch on the orchestrator bundle that ships in a fresh
+# copy of server-instance-template (the bundle's one canonical copy), add one
+# site block as the static-site template's `make snippet` writes it, and run the server's own checks over the result:
 # the route renderer, the template consistency and image-pin checks,
 # `docker compose config`, and (when the template's scaffold ships it) the
 # Caddy adapt check. A bundle that a server's CI would refuse fails here
@@ -15,7 +15,6 @@
 
 set -euo pipefail
 
-BUNDLE="$(cd "$(dirname "${BASH_SOURCE[0]}")/apps/orchestrator" && pwd)"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 fail() { echo "check-bundle: $*" >&2; exit 1; }
@@ -28,8 +27,9 @@ else
 fi
 cd "$WORK/server"
 
-rm -rf apps/orchestrator
-cp -R "$BUNDLE" apps/orchestrator
+[ -f apps/orchestrator/orchestrator.caddy.disabled ] \
+  || fail "the template no longer ships apps/orchestrator/orchestrator.caddy.disabled"
+mv apps/orchestrator/orchestrator.caddy.disabled apps/orchestrator/orchestrator.caddy
 
 # Enable the app the way its README says: one include line.
 python3 - <<'PY'
