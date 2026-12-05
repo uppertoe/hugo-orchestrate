@@ -37,9 +37,12 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd -g 65532 orchestrator \
     && useradd -u 65532 -g 65532 -M -s /usr/sbin/nologin orchestrator \
-    # Pre-create the static root so named volumes inherit non-root ownership;
-    # host bind mounts still need a manual chown 65532:65532 (see README).
-    && install -d -o 65532 -g 65532 /srv/static
+    # Pre-create the static root and both volume mount points owned by
+    # 65532. Docker gives an empty named volume the owner of the folder it
+    # is mounted over, so fresh orchestrator_www and orchestrator_work
+    # volumes start writable without a root init container. Host bind
+    # mounts still need a manual chown 65532:65532 (see README).
+    && install -d -o 65532 -g 65532 /srv/static /srv/static/www /srv/static/work
 
 COPY --from=build /out/orchestrator /usr/local/bin/orchestrator
 COPY --from=hugo-installer /opt/hugo /opt/hugo

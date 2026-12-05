@@ -143,9 +143,10 @@ Foot-gun guards, enforced at startup:
 ## Deploying on server-instance-template
 
 The bundled app is self-provisioning: published output and build scratch live
-on named volumes (`orchestrator_www` / `orchestrator_work`) that a one-shot
-init container chowns to 65532 on first start, and every site builds once at
-container start — there are no host directories to prepare, and a rebuilt
+on named volumes (`orchestrator_www` / `orchestrator_work`). The image
+creates both mount points owned by 65532, so Docker gives a fresh volume that
+owner and no root init container has to change it. Every site builds once at
+container start, so there are no host directories to prepare, and a rebuilt
 server repopulates itself. (If you bind-mount a host directory over
 `/srv/static` instead, chown it `65532:65532` yourself.)
 
