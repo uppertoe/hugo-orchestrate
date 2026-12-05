@@ -1,9 +1,7 @@
-// Command install-hugo downloads, verifies and installs the Hugo versions
-// listed in a manifest. It runs at image build time only — the runtime image
-// is read-only and offline, with versions baked under /opt/hugo/<version>/hugo.
-//
-// Manifest format: first non-comment line is the default version, remaining
-// lines are additional allowed versions (X.Y.Z, '#' comments allowed).
+// Command install-hugo downloads the Hugo release named in deploy/hugo-version
+// (standard edition), checks it against the release's published SHA-256
+// sums and installs the binary. It runs at image build time and in CI only;
+// the runtime image is read-only and never downloads Hugo.
 package main
 
 import (
@@ -26,26 +24,23 @@ import (
 var versionRe = regexp.MustCompile(`^\d+\.\d+\.\d+$`)
 
 func main() {
-	manifest := flag.String("manifest", "/etc/orchestrator/hugo-manifest.txt", "path to hugo-manifest.txt")
-	dest := flag.String("dest", "/opt/hugo", "install root; binaries land at <dest>/<version>/hugo")
+	versionFile := flag.String("version-file", "deploy/hugo-version", "file naming the Hugo version (X.Y.Z; '#' comments allowed)")
+	out := flag.String("out", "/out/hugo", "where to install the hugo binary")
 	arch := flag.String("arch", "", "target architecture: amd64 or arm64")
-	flavor := flag.String("flavor", "extended", "hugo flavor: extended or standard")
 	flag.Parse()
 
 	if *arch != "amd64" && *arch != "arm64" {
 		fatal("--arch must be amd64 or arm64, got %q", *arch)
 	}
-	versions, err := readManifest(*manifest)
+	version, err := readVersion(*versionFile)
 	if err != nil {
 		fatal("%v", err)
 	}
 	client := &http.Client{Timeout: 5 * time.Minute}
-	for _, v := range versions {
-		if err := install(client, v, *arch, *flavor, *dest); err != nil {
-			fatal("hugo %s: %v", v, err)
-		}
-		fmt.Printf("installed hugo %s (%s, %s)\n", v, *flavor, *arch)
+	if err := install(client, version, *arch, *out); err != nil {
+		fatal("hugo %s: %v", version, err)
 	}
+	fmt.Printf("installed hugo %s (%s) at %s\n", version, *arch, *out)
 }
 
 func fatal(format string, args ...any) {
@@ -53,14 +48,14 @@ func fatal(format string, args ...any) {
 	os.Exit(1)
 }
 
-func readManifest(path string) ([]string, error) {
+// readVersion returns the one version the file names.
+func readVersion(path string) (string, error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 	defer f.Close()
 	var versions []string
-	seen := map[string]bool{}
 	sc := bufio.NewScanner(f)
 	for sc.Scan() {
 		line := strings.TrimSpace(sc.Text())
@@ -68,29 +63,22 @@ func readManifest(path string) ([]string, error) {
 			continue
 		}
 		if !versionRe.MatchString(line) {
-			return nil, fmt.Errorf("manifest %s: invalid version %q", path, line)
+			return "", fmt.Errorf("%s: invalid version %q (want X.Y.Z)", path, line)
 		}
-		if !seen[line] {
-			seen[line] = true
-			versions = append(versions, line)
-		}
+		versions = append(versions, line)
 	}
 	if err := sc.Err(); err != nil {
-		return nil, err
+		return "", err
 	}
-	if len(versions) == 0 {
-		return nil, fmt.Errorf("manifest %s lists no versions", path)
+	if len(versions) != 1 {
+		return "", fmt.Errorf("%s must name exactly one version, found %d", path, len(versions))
 	}
-	return versions, nil
+	return versions[0], nil
 }
 
-func install(client *http.Client, version, arch, flavor, destRoot string) error {
+func install(client *http.Client, version, arch, destPath string) error {
 	base := fmt.Sprintf("https://github.com/gohugoio/hugo/releases/download/v%s", version)
-	prefix := "hugo"
-	if flavor == "extended" {
-		prefix = "hugo_extended"
-	}
-	tarball := fmt.Sprintf("%s_%s_linux-%s.tar.gz", prefix, version, arch)
+	tarball := fmt.Sprintf("hugo_%s_linux-%s.tar.gz", version, arch)
 
 	sums, err := fetch(client, fmt.Sprintf("%s/hugo_%s_checksums.txt", base, version))
 	if err != nil {
@@ -110,7 +98,7 @@ func install(client *http.Client, version, arch, flavor, destRoot string) error 
 		return fmt.Errorf("checksum mismatch for %s: got %x, want %s", tarball, gotSum, wantSum)
 	}
 
-	return extractHugo(archive, filepath.Join(destRoot, version, "hugo"))
+	return extractHugo(archive, destPath)
 }
 
 func fetch(client *http.Client, url string) ([]byte, error) {

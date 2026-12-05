@@ -1,0 +1,3 @@
+# The Hugo release the image installs (standard edition). Renovate does not
+# track it; bump it by hand and rebuild every live site once.
+0.168.0

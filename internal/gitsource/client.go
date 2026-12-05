@@ -84,9 +84,12 @@ func (c *Client) Sync(ctx context.Context, site *config.Site, repoDir string) (s
 
 // submoduleUpdateArgs returns the git arguments that check out the site's
 // submodules: at the recorded commit by default, or at the tip of each
-// submodule's tracking branch when build.submodules_remote is set.
+// submodule's tracking branch when build.submodules_remote is set. Both are
+// shallow, like the site's own clone: a build needs the files, not the
+// history, and a full clone of every content repository fills the work
+// volume.
 func submoduleUpdateArgs(site *config.Site) []string {
-	args := []string{"submodule", "update", "--init", "--recursive"}
+	args := []string{"submodule", "update", "--init", "--recursive", "--depth=1"}
 	if site.Build.SubmodulesRemote {
 		args = append(args, "--remote")
 	}

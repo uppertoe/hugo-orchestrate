@@ -18,7 +18,7 @@ func TestLoadEnvDefaults(t *testing.T) {
 	if e.StaticRoot != "/srv/static" || e.OutputRoot != "/srv/static/www" || e.WorkRoot != "/srv/static/work" {
 		t.Errorf("unexpected roots: %+v", e)
 	}
-	if e.MaxConcurrentBuilds != 1 || e.BuildTimeout != 10*time.Minute || e.GitTimeout != 2*time.Minute {
+	if e.HugoBinary != "/usr/local/bin/hugo" || e.BuildTimeout != 10*time.Minute || e.GitTimeout != 2*time.Minute {
 		t.Errorf("unexpected defaults: %+v", e)
 	}
 	if e.WebhookMaxBodyBytes != 262144 || e.WebhookReplayWindow != 10*time.Minute {
@@ -41,8 +41,8 @@ func TestLoadEnvOverridesAndErrors(t *testing.T) {
 	for name, vars := range map[string]map[string]string{
 		"bad duration":      {"ORCH_BUILD_TIMEOUT": "10minutes"},
 		"negative duration": {"ORCH_GIT_TIMEOUT": "-5s"},
-		"bad int":           {"ORCH_MAX_CONCURRENT_BUILDS": "two"},
-		"zero concurrency":  {"ORCH_MAX_CONCURRENT_BUILDS": "0"},
+		"bad int":           {"ORCH_OPERATION_RETRIES": "two"},
+		"negative retries":  {"ORCH_OPERATION_RETRIES": "-1"},
 		"relative root":     {"ORCH_STATIC_ROOT": "srv/static"},
 		"same roots":        {"ORCH_OUTPUT_ROOT": "/x", "ORCH_WORK_ROOT": "/x"},
 	} {
@@ -120,8 +120,10 @@ func TestParseSitesErrors(t *testing.T) {
 			yaml: "sites:\n  - slug: 'Bad Slug'\n    repo: https://github.com/org/a.git\n",
 			want: "slug",
 		},
-		"bad hugo version": {
-			yaml: "sites:\n  - slug: a\n    repo: https://github.com/org/a.git\n    build:\n      hugo_version: latest\n",
+		// The image carries one Hugo; a site that still names a version is
+		// refused at startup rather than silently built with another.
+		"hugo version no longer accepted": {
+			yaml: "sites:\n  - slug: a\n    repo: https://github.com/org/a.git\n    build:\n      hugo_version: 0.168.0\n",
 			want: "hugo_version",
 		},
 		"unknown field": {

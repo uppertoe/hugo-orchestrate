@@ -11,7 +11,7 @@ COPY . .
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
     go build -trimpath -ldflags="-s -w" -o /out/orchestrator ./cmd/orchestrator
 
-# Stage 2: download + sha256-verify the Hugo versions in the manifest.
+# Stage 2: download + sha256-verify the Hugo release in deploy/hugo-version.
 # Runs on the build platform but fetches TARGETARCH tarballs, so multi-arch
 # builds stay fast under emulation-free cross builds.
 FROM --platform=$BUILDPLATFORM golang:1.27-bookworm@sha256:d9b6a1beb9474adc2a1ce842573639b44b2a0dd49b6669f51d3821baf9ec37c9 AS hugo-installer
@@ -19,21 +19,22 @@ ARG TARGETARCH
 WORKDIR /src
 COPY go.mod ./
 COPY deploy/install-hugo/ deploy/install-hugo/
-COPY deploy/hugo-manifest.txt /etc/orchestrator/hugo-manifest.txt
+COPY deploy/hugo-version deploy/hugo-version
 RUN go run ./deploy/install-hugo \
-    --manifest /etc/orchestrator/hugo-manifest.txt \
-    --dest /opt/hugo \
+    --version-file deploy/hugo-version \
+    --out /out/hugo \
     --arch "$TARGETARCH"
 
 # Stage 3: runtime. Not distroless/static: we shell out to the real git
-# binary (Hugo themes are commonly git submodules), and hugo_extended is
-# dynamically linked against libstdc++.
+# binary (Hugo themes are commonly git submodules). Hugo is the standard
+# edition, statically linked; no live site uses Sass, and the standard
+# edition encodes WebP.
 FROM debian:bookworm-slim@sha256:99c0b25c46d0214d5a2091092e7908907dcaecd6a962cde0ac700acee222b6f3
 # apt-get upgrade picks up Debian security fixes published after the
 # bookworm-slim tag was last rebuilt.
 RUN apt-get update \
     && apt-get upgrade -y --no-install-recommends \
-    && apt-get install -y --no-install-recommends git ca-certificates libstdc++6 \
+    && apt-get install -y --no-install-recommends git ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd -g 65532 orchestrator \
     && useradd -u 65532 -g 65532 -M -s /usr/sbin/nologin orchestrator \
@@ -45,8 +46,7 @@ RUN apt-get update \
     && install -d -o 65532 -g 65532 /srv/static /srv/static/www /srv/static/work
 
 COPY --from=build /out/orchestrator /usr/local/bin/orchestrator
-COPY --from=hugo-installer /opt/hugo /opt/hugo
-COPY deploy/hugo-manifest.txt /etc/orchestrator/hugo-manifest.txt
+COPY --from=hugo-installer /out/hugo /usr/local/bin/hugo
 
 USER 65532:65532
 EXPOSE 8080
