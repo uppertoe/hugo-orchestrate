@@ -1,9 +1,21 @@
 name: CI
 
+# One workflow for every event, so each push runs the tests once and builds
+# the image once. A pull request builds the amd64 image and boots it. A push
+# to main or a tag, the weekly rebuild and a manual run build both platforms,
+# push them under the commit's sha tag, boot that image, and only then point
+# `latest` (and any version tags) at it.
+
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
+  schedule:
+    # Weekly rebuild so base-image and Go toolchain security fixes are picked
+    # up even when no code changes; the digest pin on the server repo follows.
+    - cron: "20 17 * * 0" # Sun 17:20 UTC (Mon 03:20 AEST)
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -28,18 +40,108 @@ jobs:
       - run: go test -race ./...
       - run: gofmt -l . && test -z "$(gofmt -l .)"
 
-  docker-build:
+  image:
+    needs: test
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write # used only by the publishing steps below
+    env:
+      PUBLISH: ${{ github.event_name != 'pull_request' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      # The runtime stage runs apt-get, so the arm64 image needs emulation.
+      - if: env.PUBLISH == 'true'
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
-      - name: Build image (amd64 smoke)
+
+      - name: Build image (amd64, pull request)
+        if: env.PUBLISH != 'true'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .
           file: deploy/Dockerfile
           platforms: linux/amd64
-          push: false
+          load: true
+          tags: orchestrator:ci
+          cache-from: type=gha
+
+      - if: env.PUBLISH == 'true'
+        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # The build is pushed under its sha tag only; `latest` and version tags
+      # follow once the image has booted.
+      - id: candidate
+        if: env.PUBLISH == 'true'
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: type=sha
+      - id: release
+        if: env.PUBLISH == 'true'
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=semver,pattern={{version}}
+      - name: Build and push the candidate (amd64 and arm64)
+        if: env.PUBLISH == 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          file: deploy/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.candidate.outputs.tags }}
+          labels: ${{ steps.candidate.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # /healthz is always-200 by design; the dummy site's clone fails in the
+      # background without affecting it. This proves the binary starts, loads
+      # config and serves, not that builds succeed.
+      - name: Smoke test (the image boots and serves /healthz)
+        env:
+          IMAGE: ${{ env.PUBLISH == 'true' && steps.candidate.outputs.tags || 'orchestrator:ci' }}
+        run: |
+          set -e
+          cat > /tmp/ci-sites.yaml <<'YAML'
+          sites:
+            - slug: smoke
+              repo: https://example.invalid/smoke.git
+          YAML
+          docker run -d --name orch-smoke -p 8899:8080 \
+            -v /tmp/ci-sites.yaml:/config/sites.yaml:ro "$IMAGE"
+          code=000
+          for i in $(seq 1 40); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8899/healthz || true)
+            [ "$code" = "200" ] && break
+            sleep 1
+          done
+          echo "GET /healthz -> $code (after ${i}s)"
+          docker logs orch-smoke || true
+          docker rm -f orch-smoke >/dev/null 2>&1 || true
+          if [ "$code" != "200" ]; then
+            echo "::error::boot smoke failed: the image does not serve /healthz"
+            exit 1
+          fi
+
+      - name: Tag the booted image as the release
+        if: env.PUBLISH == 'true' && steps.release.outputs.tags != ''
+        env:
+          CANDIDATE: ${{ steps.candidate.outputs.tags }}
+          RELEASE_TAGS: ${{ steps.release.outputs.tags }}
+        run: |
+          set -e
+          args=()
+          while IFS= read -r tag; do
+            [ -n "$tag" ] && args+=(--tag "$tag")
+          done <<<"$RELEASE_TAGS"
+          docker buildx imagetools create "${args[@]}" "$CANDIDATE"
 
   # The server bundle in deploy/apps/orchestrator/ must pass the checks a
   # server repo's CI runs: the route renderer, consistency, image pins,
