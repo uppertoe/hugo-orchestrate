@@ -16,6 +16,14 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
         with:
           go-version-file: go.mod
+      # The security-policy tests run the real Hugo, installed and
+      # sha256-checked from the manifest exactly as the image does.
+      - name: Install the pinned Hugo
+        run: |
+          go run ./deploy/install-hugo --manifest deploy/hugo-manifest.txt \
+            --dest "$RUNNER_TEMP/hugo" --arch amd64
+          version="$(grep -v '^#' deploy/hugo-manifest.txt | grep -m1 .)"
+          echo "ORCH_TEST_HUGO=$RUNNER_TEMP/hugo/$version/hugo" >> "$GITHUB_ENV"
       - run: go vet ./...
       - run: go test -race ./...
       - run: gofmt -l . && test -z "$(gofmt -l .)"

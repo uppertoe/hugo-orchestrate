@@ -14,6 +14,31 @@ import (
 
 const outputTailBytes = 4096
 
+// SecurityPolicy is Hugo's security configuration for every build, passed
+// through Hugo's HUGO_SECURITY_* environment overrides. Hugo applies those
+// overrides after it has read the site's own configuration, so a site's
+// hugo.toml (which CMS editors can change) cannot widen any of them.
+//
+//   - The only external program Hugo may run is git, which reads the page
+//     dates for sites that set enableGitInfo. Asciidoctor, Pandoc, PostCSS,
+//     Dart Sass, Tailwind and the Go toolchain are all refused, and git sees
+//     only PATH and HOME from the environment.
+//   - Templates may read only HUGO_* variables with getenv.
+//   - resources.GetRemote may fetch only from the two CDNs the Hextra theme
+//     uses (jsDelivr and unpkg), and only with GET, so a page cannot make
+//     the builder fetch from an address inside the server.
+//   - Inline shortcodes stay off, so content files cannot carry template code.
+//
+// A site that needs more must have the policy widened here, deliberately.
+var SecurityPolicy = []string{
+	"HUGO_SECURITY_EXEC_ALLOW=^git$",
+	"HUGO_SECURITY_EXEC_OSENV=^(PATH|HOME)$",
+	"HUGO_SECURITY_FUNCS_GETENV=^HUGO_",
+	`HUGO_SECURITY_HTTP_URLS=^https://(cdn\.jsdelivr\.net|unpkg\.com)/`,
+	"HUGO_SECURITY_HTTP_METHODS=(?i)^GET$",
+	"HUGO_SECURITY_ENABLEINLINESHORTCODES=false",
+}
+
 // Runner executes hugo builds.
 type Runner struct {
 	HomeDir string // writable HOME under the work volume (read-only rootfs)
@@ -69,6 +94,7 @@ func (r *Runner) Run(ctx context.Context, in Input) error {
 		"XDG_CACHE_HOME=" + in.CacheDir,
 		"HUGO_ENVIRONMENT=" + in.Environment,
 	}
+	cmd.Env = append(cmd.Env, SecurityPolicy...)
 	if r.MemoryLimit != "" {
 		cmd.Env = append(cmd.Env, "GOMEMLIMIT="+r.MemoryLimit)
 	}
