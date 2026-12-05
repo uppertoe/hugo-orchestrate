@@ -22,15 +22,17 @@ GitHub push ──▶ POST /webhook/{slug} ──▶ coalescing queue ──▶ 
   builds once unconditionally at startup; `/readyz` flips to 200 after that
   first pass.
 - **Per-site build coalescing**: overlapping triggers collapse into "run now,
-  then once more"; the same site never builds twice concurrently. A global
-  semaphore caps concurrent builds across sites.
+  then once more"; the same site never builds twice concurrently, and only
+  one build runs at a time across all sites, so a small server is never
+  asked to run two Hugo builds at once.
 - **Atomic publish**: builds are staged on the destination filesystem and
   swapped into the live name with a same-FS rename — readers never see a
   half-copied site, even when work and output are on different mounts. A
   failed swap restores the previous version; an empty build is refused.
-- **Multi-version Hugo**: versions from `deploy/hugo-manifest.txt` are
-  downloaded, checksum-verified and baked into the image at build time. Sites
-  pick a version with `build.hugo_version`; a missing version fails startup.
+- **One Hugo**: the standard-edition release named in `deploy/hugo-version`
+  is downloaded, checksum-verified and baked into the image at build time.
+  Every site builds with it. To move to a new Hugo, bump that file and build
+  every live site once with the new image.
 - **Private repos over HTTPS tokens only** (no SSH). Tokens are injected via
   `GIT_CONFIG_*` environment variables — never argv, URLs, or disk — scoped to
   the repo's origin host, and redacted from error output.
@@ -85,7 +87,6 @@ Durations use Go syntax (`90s`, `10m`, `1h`).
 | `ORCH_SITES_CONFIG` | `/config/sites.yaml` | Site definitions. |
 | `ORCH_WEBHOOK_LISTEN` | `0.0.0.0:8080` | HTTP bind address. |
 | `ORCH_LOG_LEVEL` | `info` | `debug`/`info`/`warn`/`error` (JSON via `log/slog`). |
-| `ORCH_MAX_CONCURRENT_BUILDS` | `1` | Global build cap. Every site is built at startup, so raising this runs that many Hugo builds at once; on a small VPS that is the main memory risk. |
 | `ORCH_BUILD_TIMEOUT` | `10m` | Per-build wall clock. |
 | `ORCH_GIT_TIMEOUT` | `2m` | Per git operation. |
 | `ORCH_OPERATION_RETRIES` | `2` | Retries (git sync, publish) with exponential backoff. |
@@ -94,8 +95,7 @@ Durations use Go syntax (`90s`, `10m`, `1h`).
 | `ORCH_SHUTDOWN_GRACE` | `30s` | Drain window on SIGTERM. |
 | `ORCH_WEBHOOK_MAX_BODY_BYTES` | `262144` | Reject larger payloads. |
 | `ORCH_WEBHOOK_REPLAY_WINDOW` | `10m` | Delivery-ID dedupe window (in-memory; restart clears it). |
-| `ORCH_HUGO_MANIFEST_PATH` | `/etc/orchestrator/hugo-manifest.txt` | Installed-version source of truth. |
-| `ORCH_HUGO_BIN_ROOT` | `/opt/hugo` | `<root>/<version>/hugo`. |
+| `ORCH_HUGO_BINARY` | `/usr/local/bin/hugo` | The Hugo binary. Startup fails if it does not run. |
 | `ORCH_HUGO_MEMORY_LIMIT` | _(unset)_ | Soft heap ceiling for the Hugo subprocess, passed as `GOMEMLIMIT` (e.g. `768MiB`). Hugo collects harder near the limit rather than being killed at it. |
 
 ### `sites.yaml`
@@ -111,7 +111,6 @@ sites:
     auth:
       token_env: DOCS_GIT_TOKEN      # omit auth entirely for public repos
     build:
-      hugo_version: 0.168.0          # default: manifest's first line; must be listed there
       timeout: 8m                    # default: ORCH_BUILD_TIMEOUT
       submodules_remote: false       # true: submodules follow their branch tip
     webhook:
@@ -226,7 +225,6 @@ The local stack builds the sites in `deploy/sites.local.yaml`.
 ```
 cmd/orchestrator/        wiring, flock, signal handling, graceful shutdown
 internal/config/         env + sites.yaml parsing & fail-fast validation
-internal/hugo/           installed-version catalog (manifest → binary path)
 internal/gitsource/      shallow fetch + submodules over HTTPS (shell out to git)
 internal/build/          hugo invocation + output validation
 internal/publish/        atomic publish, EXDEV staging, retention, orphan sweep
@@ -234,5 +232,5 @@ internal/queue/          per-site coalescing + global semaphore
 internal/orchestrator/   pipeline: git → build → validate → publish → state
 internal/webhook/        HTTP handlers, HMAC verify, replay cache
 internal/state/          per-site state JSON (slug/reason/commit/duration/status)
-deploy/                  Dockerfile, hugo installer + manifest, compose, Caddy snippet
+deploy/                  Dockerfile, hugo installer + version, local stack, bundle check
 ```

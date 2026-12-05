@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/uppertoe/hugo-orchestrate/internal/config"
-	"github.com/uppertoe/hugo-orchestrate/internal/hugo"
 	"github.com/uppertoe/hugo-orchestrate/internal/state"
 )
 
@@ -62,34 +61,22 @@ func TestEndToEndBuild(t *testing.T) {
 	gitRun(t, repo, "add", ".")
 	gitRun(t, repo, "commit", "-q", "-m", "rev1")
 
-	// Stub hugo + manifest.
-	binRoot := filepath.Join(root, "hugo-bin")
-	if err := os.MkdirAll(filepath.Join(binRoot, "0.155.3"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(binRoot, "0.155.3", "hugo"), []byte(fakeHugo), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	manifest := filepath.Join(root, "hugo-manifest.txt")
-	if err := os.WriteFile(manifest, []byte("0.155.3\n"), 0o644); err != nil {
+	// Stub hugo.
+	hugoBin := filepath.Join(root, "hugo")
+	if err := os.WriteFile(hugoBin, []byte(fakeHugo), 0o755); err != nil {
 		t.Fatal(err)
 	}
 
 	staticRoot := filepath.Join(root, "static")
 	env, err := config.LoadEnv(func(k string) string {
 		return map[string]string{
-			"ORCH_STATIC_ROOT":        staticRoot,
-			"ORCH_HUGO_MANIFEST_PATH": manifest,
-			"ORCH_HUGO_BIN_ROOT":      binRoot,
-			"ORCH_GIT_TIMEOUT":        "30s",
-			"ORCH_BUILD_TIMEOUT":      "30s",
-			"ORCH_OPERATION_RETRIES":  "0",
+			"ORCH_STATIC_ROOT":       staticRoot,
+			"ORCH_HUGO_BINARY":       hugoBin,
+			"ORCH_GIT_TIMEOUT":       "30s",
+			"ORCH_BUILD_TIMEOUT":     "30s",
+			"ORCH_OPERATION_RETRIES": "0",
 		}[k]
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	catalog, err := hugo.LoadCatalog(manifest, binRoot)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +93,7 @@ func TestEndToEndBuild(t *testing.T) {
 		HugoEnv:    "production",
 	}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	orch, err := New(env, []*config.Site{site}, catalog, states, log)
+	orch, err := New(env, []*config.Site{site}, states, log)
 	if err != nil {
 		t.Fatal(err)
 	}

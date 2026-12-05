@@ -66,11 +66,11 @@ func TestGitEnvAnonymous(t *testing.T) {
 
 func TestSubmoduleUpdateArgs(t *testing.T) {
 	pinned := &config.Site{}
-	if got := strings.Join(submoduleUpdateArgs(pinned), " "); got != "submodule update --init --recursive" {
+	if got := strings.Join(submoduleUpdateArgs(pinned), " "); got != "submodule update --init --recursive --depth=1" {
 		t.Fatalf("pinned: got %q", got)
 	}
 	remote := &config.Site{Build: config.BuildSpec{SubmodulesRemote: true}}
-	if got := strings.Join(submoduleUpdateArgs(remote), " "); got != "submodule update --init --recursive --remote" {
+	if got := strings.Join(submoduleUpdateArgs(remote), " "); got != "submodule update --init --recursive --depth=1 --remote" {
 		t.Fatalf("remote: got %q", got)
 	}
 }

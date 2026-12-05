@@ -37,7 +37,7 @@ func TestRunPassesSecurityPolicyToHugo(t *testing.T) {
 }
 
 // The tests below run the real Hugo binary named by ORCH_TEST_HUGO (CI
-// installs the pinned version from deploy/hugo-manifest.txt) and skip
+// installs the pinned version from deploy/hugo-version) and skip
 // without it. Each site's own hugo.toml tries to loosen the policy as far
 // as Hugo allows; the build must still be refused.
 func realHugo(t *testing.T) string {

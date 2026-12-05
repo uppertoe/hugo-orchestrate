@@ -11,10 +11,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-var (
-	nameRe        = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
-	hugoVersionRe = regexp.MustCompile(`^\d+\.\d+\.\d+$`)
-)
+var nameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
 
 // Duration wraps time.Duration for YAML decoding using Go duration syntax.
 type Duration time.Duration
@@ -61,8 +58,7 @@ type AuthSpec struct {
 
 // BuildSpec carries per-site build overrides.
 type BuildSpec struct {
-	HugoVersion string   `yaml:"hugo_version"`
-	Timeout     Duration `yaml:"timeout"`
+	Timeout Duration `yaml:"timeout"`
 	// SubmodulesRemote checks each submodule out at the tip of its tracking
 	// branch (git submodule update --remote) instead of the commit the site
 	// repo records, so a site that gathers content from other repos picks up
@@ -162,10 +158,6 @@ func validateSite(s *Site, getenv Getenv) error {
 			return fmt.Errorf("base_url %q must be an absolute http(s) URL", s.BaseURL)
 		}
 	}
-	if s.Build.HugoVersion != "" && !hugoVersionRe.MatchString(s.Build.HugoVersion) {
-		return fmt.Errorf("build.hugo_version %q must be X.Y.Z", s.Build.HugoVersion)
-	}
-
 	if s.Auth != nil {
 		if s.Auth.TokenEnv == "" {
 			return fmt.Errorf("auth block present but auth.token_env is empty; remove auth for public repos")

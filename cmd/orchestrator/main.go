@@ -13,11 +13,11 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
 	"github.com/uppertoe/hugo-orchestrate/internal/config"
-	"github.com/uppertoe/hugo-orchestrate/internal/hugo"
 	"github.com/uppertoe/hugo-orchestrate/internal/observability"
 	"github.com/uppertoe/hugo-orchestrate/internal/orchestrator"
 	"github.com/uppertoe/hugo-orchestrate/internal/publish"
@@ -104,17 +104,17 @@ func run() error {
 		log.Warn("removed orphaned publish dirs from a previous crash", "dirs", removed)
 	}
 
-	catalog, err := hugo.LoadCatalog(env.HugoManifestPath, env.HugoBinRoot)
+	hugoVersion, err := exec.Command(env.HugoBinary, "version").Output()
 	if err != nil {
-		return err
+		return fmt.Errorf("hugo at %s does not run: %w", env.HugoBinary, err)
 	}
-	log.Info("hugo catalog loaded", "default", catalog.Default, "versions", catalog.Versions)
+	log.Info("hugo found", "binary", env.HugoBinary, "version", strings.TrimSpace(string(hugoVersion)))
 
 	states, err := state.NewStore(layout.StateDir())
 	if err != nil {
 		return err
 	}
-	orch, err := orchestrator.New(env, sites, catalog, states, log)
+	orch, err := orchestrator.New(env, sites, states, log)
 	if err != nil {
 		return err
 	}
@@ -123,7 +123,10 @@ func run() error {
 	for i, s := range sites {
 		slugs[i] = s.Slug
 	}
-	qm := queue.NewManager(slugs, env.MaxConcurrentBuilds, orch.BuildSite)
+	// One build at a time: every site is enqueued at startup, and on a small
+	// single-vCPU host two Hugo builds together can exhaust memory before
+	// any container limit applies.
+	qm := queue.NewManager(slugs, 1, orch.BuildSite)
 
 	srv := webhook.NewServer(sites, qm, states, log, env.WebhookMaxBodyBytes, env.WebhookReplayWindow)
 	httpServer := &http.Server{

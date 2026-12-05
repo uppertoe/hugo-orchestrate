@@ -13,38 +13,36 @@ import (
 	"github.com/uppertoe/hugo-orchestrate/internal/build"
 	"github.com/uppertoe/hugo-orchestrate/internal/config"
 	"github.com/uppertoe/hugo-orchestrate/internal/gitsource"
-	"github.com/uppertoe/hugo-orchestrate/internal/hugo"
 	"github.com/uppertoe/hugo-orchestrate/internal/publish"
 	"github.com/uppertoe/hugo-orchestrate/internal/state"
 )
 
 // Orchestrator executes builds; it is the queue.BuildFunc target.
 type Orchestrator struct {
-	env     *config.Env
-	layout  config.Layout
-	sites   map[string]*config.Site
-	catalog *hugo.Catalog
-	git     *gitsource.Client
-	runner  *build.Runner
-	pub     *publish.Publisher
-	states  *state.Store
-	log     *slog.Logger
+	env    *config.Env
+	layout config.Layout
+	sites  map[string]*config.Site
+	hugo   string // the Hugo binary
+	git    *gitsource.Client
+	runner *build.Runner
+	pub    *publish.Publisher
+	states *state.Store
+	log    *slog.Logger
 
 	buildSeq  atomic.Uint64
 	firstOnce map[string]*sync.Once
 	firstWG   sync.WaitGroup
 }
 
-// New wires an Orchestrator and fail-fast validates that every site's
-// requested Hugo version is installed. Sites without a usable webhook are
-// surfaced as warnings: they will only ever get the startup build.
-func New(env *config.Env, sites []*config.Site, catalog *hugo.Catalog, states *state.Store, log *slog.Logger) (*Orchestrator, error) {
+// New wires an Orchestrator. Sites without a usable webhook are surfaced as
+// warnings: they will only ever get the startup build.
+func New(env *config.Env, sites []*config.Site, states *state.Store, log *slog.Logger) (*Orchestrator, error) {
 	layout := config.NewLayout(env)
 	o := &Orchestrator{
 		env:       env,
 		layout:    layout,
 		sites:     make(map[string]*config.Site, len(sites)),
-		catalog:   catalog,
+		hugo:      env.HugoBinary,
 		git:       gitsource.New(env.GitTimeout, layout.HomeDir()),
 		runner:    &build.Runner{HomeDir: layout.HomeDir(), MemoryLimit: env.HugoMemoryLimit},
 		pub:       publish.New(),
@@ -53,9 +51,6 @@ func New(env *config.Env, sites []*config.Site, catalog *hugo.Catalog, states *s
 		firstOnce: make(map[string]*sync.Once, len(sites)),
 	}
 	for _, s := range sites {
-		if _, _, err := catalog.Resolve(s.Build.HugoVersion); err != nil {
-			return nil, fmt.Errorf("site %q: %w", s.Slug, err)
-		}
 		if !s.WebhookEnabled() {
 			log.Warn("site has no webhook configured; it will only build at startup", "slug", s.Slug)
 		}
@@ -114,11 +109,6 @@ func (o *Orchestrator) BuildSite(ctx context.Context, slug, reason string) {
 }
 
 func (o *Orchestrator) runPipeline(ctx context.Context, site *config.Site, log *slog.Logger) (commit string, err error) {
-	version, binary, err := o.catalog.Resolve(site.Build.HugoVersion)
-	if err != nil {
-		return "", err
-	}
-
 	err = o.retry(ctx, log, "git sync", func() error {
 		var gerr error
 		commit, gerr = o.git.Sync(ctx, site, o.layout.RepoDir(site.Slug))
@@ -134,9 +124,9 @@ func (o *Orchestrator) runPipeline(ctx context.Context, site *config.Site, log *
 	if site.Build.Timeout > 0 {
 		timeout = time.Duration(site.Build.Timeout)
 	}
-	log.Info("building", "commit", commit, "hugo_version", version, "build_id", buildID)
+	log.Info("building", "commit", commit, "build_id", buildID)
 	if err := o.runner.Run(ctx, build.Input{
-		Binary:      binary,
+		Binary:      o.hugo,
 		SourceDir:   o.layout.RepoDir(site.Slug),
 		DestDir:     buildDir,
 		CacheDir:    o.layout.CacheDir(site.Slug),
