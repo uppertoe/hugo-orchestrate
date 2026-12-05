@@ -20,7 +20,7 @@ services:
     read_only: true
     tmpfs: [/tmp]
     env_file:
-      - path: ./apps/orchestrator/.env
+      - path: ./local.env # optional settings for the local stack (gitignored)
         required: false
     volumes:
       - static:/srv/static

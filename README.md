@@ -132,10 +132,11 @@ container start — there are no host directories to prepare, and a rebuilt
 server repopulates itself. (If you bind-mount a host directory over
 `/srv/static` instead, chown it `65532:65532` yourself.)
 
-1. Copy `deploy/apps/orchestrator/` into your server repo as
-   `apps/orchestrator/`. A server made from server-instance-template already
-   has a copy there, switched off; its `README.md` says how to switch it on.
-   Caddy's read access to the output is already wired: the app compose
+1. The server bundle lives in one place: `apps/orchestrator/` in
+   [server-instance-template](https://github.com/uppertoe/server-instance-template).
+   A server made from the template already has it there, switched off, and
+   its `README.md` says how to switch it on; any other server copies that
+   folder. Caddy's read access to the output is already wired: the app compose
    carries a partial `caddy:` stanza mounting `orchestrator_www` read-only at
    `/srv/www`, which Compose include-merges into the scaffold's base. Don't
    add a `networks:` block; the renderer generates a private
@@ -171,7 +172,7 @@ server repopulates itself. (If you bind-mount a host directory over
    shows each site's last build to anyone with the Hooks app's User role on
    the gateway.
 
-`deploy/check-bundle.sh` installs the bundle into a fresh copy of
+`deploy/check-bundle.sh` switches the bundle on in a fresh copy of
 server-instance-template with one example site and runs that server's
 checks over it; CI runs it on every push.
 
