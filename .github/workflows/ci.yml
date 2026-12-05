@@ -130,6 +130,14 @@ jobs:
             exit 1
           fi
 
+      # Fresh named volumes must come up owned by 65532 from the image alone,
+      # with no init container, whichever container mounts them first. Caddy
+      # mounts orchestrator_www read-only at a path its image lacks.
+      - name: Fresh volumes are writable without an init container
+        env:
+          IMAGE: ${{ env.PUBLISH == 'true' && steps.candidate.outputs.tags || 'orchestrator:ci' }}
+        run: bash deploy/check-volume-owner.sh "$IMAGE"
+
       - name: Tag the booted image as the release
         if: env.PUBLISH == 'true' && steps.release.outputs.tags != ''
         env:
