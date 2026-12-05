@@ -25,7 +25,7 @@ services:
   # noise generated — only when the mode actually drifts.
   orchestrator-init:
     # Pin by digest in your server repo (Renovate's pinDigests does this).
-    image: ghcr.io/uppertoe/hugo-orchestrate:latest@sha256:25c9e593deaa24060132db17f5574b98921e065ed356b9ed47cb59738e0f2b1d
+    image: ghcr.io/uppertoe/hugo-orchestrate:latest@sha256:069a67203e8cb2b1d74240fe84687e21a2fa8c29b5c3379403d748c456dc0b5d
     restart: "no"
     user: "0:0"
     cap_drop: [ALL]
@@ -50,7 +50,7 @@ services:
 
   orchestrator:
     # Pin by digest in your server repo (Renovate's pinDigests does this).
-    image: ghcr.io/uppertoe/hugo-orchestrate:latest@sha256:25c9e593deaa24060132db17f5574b98921e065ed356b9ed47cb59738e0f2b1d
+    image: ghcr.io/uppertoe/hugo-orchestrate:latest@sha256:069a67203e8cb2b1d74240fe84687e21a2fa8c29b5c3379403d748c456dc0b5d
     depends_on:
       orchestrator-init:
         condition: service_completed_successfully
