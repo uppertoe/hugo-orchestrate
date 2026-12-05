@@ -4,7 +4,9 @@
 # `- apps/orchestrator/docker-compose.yml` to the root compose include list,
 # then re-render the committed Caddy bundle:
 #   bash scaffold/docker/render-caddy-routes.sh && git add .generated
-# See "Deploying on server-instance-template" in the repo README.
+# The settings (repository token, webhook secrets) are encrypted in
+# secrets/apps/orchestrator/.env.sops; see .env.example. See "Deploying on
+# server-instance-template" in the repo README.
 #
 # Self-provisioning: no host directories to prepare. Published output and
 # build scratch live on named volumes, and every site builds once at
@@ -23,7 +25,7 @@ services:
   # noise generated — only when the mode actually drifts.
   orchestrator-init:
     # Pin by digest in your server repo (Renovate's pinDigests does this).
-    image: ghcr.io/uppertoe/hugo-orchestrate:latest@sha256:a2b1fe5e8618e1d7c065d42370961922164a85e5eaac91b7ebdb9f5c6120da0c
+    image: ghcr.io/uppertoe/hugo-orchestrate:latest@sha256:25c9e593deaa24060132db17f5574b98921e065ed356b9ed47cb59738e0f2b1d
     restart: "no"
     user: "0:0"
     cap_drop: [ALL]
@@ -48,7 +50,7 @@ services:
 
   orchestrator:
     # Pin by digest in your server repo (Renovate's pinDigests does this).
-    image: ghcr.io/uppertoe/hugo-orchestrate:latest@sha256:a2b1fe5e8618e1d7c065d42370961922164a85e5eaac91b7ebdb9f5c6120da0c
+    image: ghcr.io/uppertoe/hugo-orchestrate:latest@sha256:25c9e593deaa24060132db17f5574b98921e065ed356b9ed47cb59738e0f2b1d
     depends_on:
       orchestrator-init:
         condition: service_completed_successfully
@@ -64,9 +66,14 @@ services:
     tmpfs: [/tmp]
     environment:
       - TZ=UTC
+      # Every site builds at startup. One build at a time, with a soft heap
+      # ceiling for Hugo under mem_limit, keeps a restart from exhausting a
+      # 2 GB single-vCPU server before the container's own limit applies.
+      - ORCH_MAX_CONCURRENT_BUILDS=1
+      - ORCH_HUGO_MEMORY_LIMIT=700MiB
     env_file:
       - path: ./.env
-        required: false  # keep `docker compose config` valid in CI without a real .env
+        required: false  # the deploy writes it from secrets/apps/orchestrator/.env.sops; optional so `docker compose config` works without it
     volumes:
       # Split volumes so the reverse proxy sees only published output, never
       # the git checkouts / build scratch (defaults: ORCH_OUTPUT_ROOT=
@@ -78,6 +85,9 @@ services:
     # No networks block: the scaffold's renderer wires a private
     # orchestrator_proxy network shared only with Caddy
     # (.generated/caddy/networks.yml).
+    # Batch tier: shares the scaffold's vps-batch.slice with the other batch
+    # jobs, so a coincidence of heavy builds stops a build, not the server.
+    cgroup_parent: vps-batch.slice
     mem_limit: 1g
     pids_limit: 256
     healthcheck:
@@ -86,7 +96,10 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
-      start_period: 10s
+      # A single vCPU shared with every other app during a deploy can take
+      # minutes to start a container; failures inside this window are
+      # forgiven, so it must cover the slowest start, not the usual one.
+      start_period: 120s
     labels:
       - "com.centurylinklabs.watchtower.enable=false"
 
