@@ -1,34 +1,59 @@
-# Caddy snippet for the Hugo orchestrator (bundled by the scaffold's
-# renderer, which also injects compression, access logs and baseline
-# security headers into every site block).
+# Caddy routes for the Hugo orchestrator, the server's site builder. The
+# scaffold's renderer bundles this file with every other app's routes and adds
+# compression, access logs and the baseline security headers to each site.
 #
-# Caddy reads the published output from the orchestrator_www volume, mounted
+# Caddy reads the published sites from the orchestrator_www volume, mounted
 # read-only at /srv/www by the partial caddy stanza in this app's
-# docker-compose.yml -- no root-level override file is needed.
+# docker-compose.yml.
 #
-# NOTE: keep comments in .caddy files free of braces -- the renderer counts
-# braces when assembling the Caddyfile bundle.
+# Keep comments in .caddy files free of curly braces: the renderer counts
+# braces when it assembles the bundle.
 
-# Webhook intake: point each GitHub repo's webhook at
-# https://hooks.<domain>/webhook/<slug> (content type application/json).
+# Error pages for the static sites. A site block imports it with the folder
+# that holds the site's own 404.html, which Hugo builds:
+#   import error_pages /srv/www/<publish_dir>
+# handle_errors runs only on errors that Caddy itself produces, such as a file
+# that does not exist. Other errors keep Caddy's plain response. The site
+# template's `make snippet` writes this import into every site block, so the
+# definition must stay here while any site uses it.
+(error_pages) {
+	handle_errors {
+		@missing expression {err.status_code} == 404
+		handle @missing {
+			root * {args[0]}
+			rewrite * /404.html
+			file_server
+		}
+	}
+}
+
+# Webhook intake. Each site's GitHub repository sends its push webhook to
+# https://hooks.<domain>/webhook/<slug>, with content type application/json and
+# the site's webhook secret. The build status page at /status needs the
+# gateway's Hooks app with the User role. Every other path is answered 404
+# behind the same guard, so a visitor who has not signed in learns nothing
+# about which paths exist.
+# scaffold-app: hooks
+# scaffold-app-label: "Hooks"
 hooks.{$DOMAIN} {
+	handle /status {
+		import role "hooks" "user" orchestrator:8080
+	}
+
 	@orchestrator path /webhook/* /healthz /readyz
 	handle @orchestrator {
-		reverse_proxy orchestrator:8080
+		# scaffold-lint: open-path -- /webhook/* /healthz /readyz: GitHub signs each webhook delivery and the orchestrator checks the signature
+		reverse_proxy orchestrator:8080 {
+			import strip_public
+		}
 	}
-	# /status (per-site last-build JSON) is intentionally not public. To
-	# publish it behind the scaffold's auth gateway, add above the matcher a
-	# "handle /status" block whose body is "import protected orchestrator:8080"
-	# (or one of the other guard snippets from apps/auth/auth.caddy).
-	respond 404
+
+	handle {
+		import role_gate "hooks" "user"
+		respond 404
+	}
 }
 
-# One block per site: root must match the site's publish_dir in sites.yaml.
-# Any site address works -- a subdomain as below, or the bare DOMAIN
-# placeholder as the address to serve a site at the apex. Copy this block for
-# each additional site; commented-out blocks are NOT safe here, because their
-# braces still count toward the renderer's balance.
-docs.{$DOMAIN} {
-	root * /srv/www/docs
-	file_server
-}
+# The sites. Paste each site's block below, exactly as the site's
+# `make snippet` prints it. Its root is /srv/www/<publish_dir>, matching the
+# site's entry in sites.yaml.

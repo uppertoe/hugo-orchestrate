@@ -1,0 +1,8 @@
+# Sites for the standalone local stack (docker-compose.local.yml). Point the
+# example at a public Hugo repository of your own to try a real build.
+sites:
+  - slug: docs
+    repo: https://github.com/example-org/docs-site.git
+    branch: main
+    publish_dir: docs
+    hugo_env: production

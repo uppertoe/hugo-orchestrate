@@ -24,7 +24,7 @@ services:
         required: false
     volumes:
       - static:/srv/static
-      - ./apps/orchestrator/sites.yaml:/config/sites.yaml:ro
+      - ./sites.local.yaml:/config/sites.yaml:ro
     ports:
       - "8080:8080"
     healthcheck:

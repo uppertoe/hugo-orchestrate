@@ -32,3 +32,25 @@ jobs:
           file: deploy/Dockerfile
           platforms: linux/amd64
           push: false
+
+  # The server bundle in deploy/apps/orchestrator/ must pass the checks a
+  # server repo's CI runs: the route renderer, consistency, image pins,
+  # compose config and, once the template's scaffold ships it, Caddy's own
+  # adapter, which catches an import of a snippet nothing defines.
+  server-bundle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      # Compose include-merge of partial service stanzas needs a newer
+      # docker-compose-plugin than the runner ships, as in the server CI.
+      - name: Install current docker-compose-plugin
+        run: |
+          sudo install -m 0755 -d /etc/apt/keyrings
+          curl -fsSL https://download.docker.com/linux/ubuntu/gpg \
+            | sudo gpg --dearmor -o /etc/apt/keyrings/docker.gpg
+          echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" \
+            | sudo tee /etc/apt/sources.list.d/docker.list >/dev/null
+          sudo apt-get update -q
+          sudo apt-get install -y -q docker-compose-plugin
+      - name: Check the bundle against server-instance-template
+        run: bash deploy/check-bundle.sh
