@@ -94,7 +94,7 @@ sites:
     auth:
       token_env: DOCS_GIT_TOKEN      # omit auth entirely for public repos
     build:
-      hugo_version: 0.168.0          # default: manifest's first line; must be listed there
+      hugo_version: 0.171.1          # default: manifest's first line; must be listed there
       timeout: 8m                    # default: ORCH_BUILD_TIMEOUT
       submodules_remote: false       # true: submodules follow their branch tip
     webhook:
