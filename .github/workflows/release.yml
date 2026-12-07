@@ -82,12 +82,13 @@ jobs:
       - id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6
         with:
-          images: ghcr.io/${{ github.repository }}
+          images: ghcr.io/${{ github.repository_owner }}/hugo-orchestrate
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
             type=semver,pattern={{version}}
             type=sha
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+      - id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .
           file: deploy/Dockerfile
@@ -95,3 +96,43 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+
+      # The platform is moving from uppertoe to backbar-dev, so the image is
+      # published under both owners until every server names the new one.
+      # The push above uses this repository's own token, under its own owner.
+      # This step copies the same digest to the other owner with
+      # GHCR_MIRROR_TOKEN, a classic token with write:packages held by an
+      # account that can write to both, and checks that the copy's manifest
+      # has the same digest. Without the secret, the copy is skipped with a
+      # warning. A fork, whose owner is neither, copies nothing.
+      - name: Copy the image to the other owner
+        env:
+          IMAGE_NAME: hugo-orchestrate
+          IMAGE_OWNERS: uppertoe backbar-dev
+          OWNER: ${{ github.repository_owner }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+          TAGS: ${{ steps.meta.outputs.tags }}
+          SRC_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MIRROR_TOKEN: ${{ secrets.GHCR_MIRROR_TOKEN }}
+          MIRROR_USER: ${{ vars.GHCR_MIRROR_USER || 'uppertoe' }}
+        run: |
+          set -euo pipefail
+          case " $IMAGE_OWNERS " in *" $OWNER "*) ;; *) echo "$OWNER is not a platform owner; nothing to copy"; exit 0 ;; esac
+          if [[ -z "$MIRROR_TOKEN" ]]; then
+            echo "::warning::GHCR_MIRROR_TOKEN is not set, so $IMAGE_NAME was published under $OWNER only."
+            exit 0
+          fi
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::the push gave no digest ('$DIGEST')"; exit 1; }
+          command -v skopeo >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq skopeo; }
+          src="docker://ghcr.io/$OWNER/$IMAGE_NAME@$DIGEST"
+          for o in $IMAGE_OWNERS; do
+            [[ "$o" == "$OWNER" ]] && continue
+            for ref in $TAGS; do
+              dst="docker://ghcr.io/$o/$IMAGE_NAME:${ref##*:}"
+              skopeo copy --all --preserve-digests --retry-times 3 \
+                --src-creds "$GITHUB_ACTOR:$SRC_TOKEN" --dest-creds "$MIRROR_USER:$MIRROR_TOKEN" "$src" "$dst"
+              got="sha256:$(skopeo inspect --raw --creds "$MIRROR_USER:$MIRROR_TOKEN" "$dst" | sha256sum | cut -d' ' -f1)"
+              [[ "$got" == "$DIGEST" ]] || { echo "::error::${dst#docker://} has digest $got, not $DIGEST"; exit 1; }
+              echo "Copied ${dst#docker://} at $DIGEST" >> "$GITHUB_STEP_SUMMARY"
+            done
+          done
