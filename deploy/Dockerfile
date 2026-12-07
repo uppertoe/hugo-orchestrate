@@ -11,7 +11,8 @@ COPY . .
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
     go build -trimpath -ldflags="-s -w" -o /out/orchestrator ./cmd/orchestrator
 
-# Stage 2: download + sha256-verify the Hugo versions in the manifest.
+# Stage 2: download the Hugo versions in the manifest and check each against
+# the SHA-256 pinned in hugo-checksums.txt.
 # Runs on the build platform but fetches TARGETARCH tarballs, so multi-arch
 # builds stay fast under emulation-free cross builds.
 FROM --platform=$BUILDPLATFORM golang:1.27-bookworm@sha256:d9b6a1beb9474adc2a1ce842573639b44b2a0dd49b6669f51d3821baf9ec37c9 AS hugo-installer
@@ -20,8 +21,10 @@ WORKDIR /src
 COPY go.mod ./
 COPY deploy/install-hugo/ deploy/install-hugo/
 COPY deploy/hugo-manifest.txt /etc/orchestrator/hugo-manifest.txt
+COPY deploy/hugo-checksums.txt /etc/orchestrator/hugo-checksums.txt
 RUN go run ./deploy/install-hugo \
     --manifest /etc/orchestrator/hugo-manifest.txt \
+    --checksums /etc/orchestrator/hugo-checksums.txt \
     --dest /opt/hugo \
     --arch "$TARGETARCH"
 

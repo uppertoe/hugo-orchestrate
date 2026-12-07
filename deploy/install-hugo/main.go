@@ -4,6 +4,11 @@
 //
 // Manifest format: first non-comment line is the default version, remaining
 // lines are additional allowed versions (X.Y.Z, '#' comments allowed).
+//
+// Each archive is checked against the SHA-256 pinned in the checksums file
+// (sha256sum format, '#' comments allowed), not against a checksum fetched
+// from the same release at build time. It installs Hugo's standard archive;
+// the extended edition is no longer built since Hugo 0.170.
 package main
 
 import (
@@ -28,8 +33,8 @@ var versionRe = regexp.MustCompile(`^\d+\.\d+\.\d+$`)
 func main() {
 	manifest := flag.String("manifest", "/etc/orchestrator/hugo-manifest.txt", "path to hugo-manifest.txt")
 	dest := flag.String("dest", "/opt/hugo", "install root; binaries land at <dest>/<version>/hugo")
+	checksums := flag.String("checksums", "/etc/orchestrator/hugo-checksums.txt", "path to hugo-checksums.txt")
 	arch := flag.String("arch", "", "target architecture: amd64 or arm64")
-	flavor := flag.String("flavor", "extended", "hugo flavor: extended or standard")
 	flag.Parse()
 
 	if *arch != "amd64" && *arch != "arm64" {
@@ -39,12 +44,17 @@ func main() {
 	if err != nil {
 		fatal("%v", err)
 	}
+	raw, err := os.ReadFile(*checksums)
+	if err != nil {
+		fatal("%v", err)
+	}
+	sums := string(raw)
 	client := &http.Client{Timeout: 5 * time.Minute}
 	for _, v := range versions {
-		if err := install(client, v, *arch, *flavor, *dest); err != nil {
+		if err := install(client, sums, v, *arch, *dest); err != nil {
 			fatal("hugo %s: %v", v, err)
 		}
-		fmt.Printf("installed hugo %s (%s, %s)\n", v, *flavor, *arch)
+		fmt.Printf("installed hugo %s (%s)\n", v, *arch)
 	}
 }
 
@@ -84,24 +94,20 @@ func readManifest(path string) ([]string, error) {
 	return versions, nil
 }
 
-func install(client *http.Client, version, arch, flavor, destRoot string) error {
-	base := fmt.Sprintf("https://github.com/gohugoio/hugo/releases/download/v%s", version)
-	prefix := "hugo"
-	if flavor == "extended" {
-		prefix = "hugo_extended"
-	}
-	tarball := fmt.Sprintf("%s_%s_linux-%s.tar.gz", prefix, version, arch)
+// archiveName is the release archive for a version and architecture.
+func archiveName(version, arch string) string {
+	return fmt.Sprintf("hugo_%s_linux-%s.tar.gz", version, arch)
+}
 
-	sums, err := fetch(client, fmt.Sprintf("%s/hugo_%s_checksums.txt", base, version))
-	if err != nil {
-		return fmt.Errorf("fetch checksums: %w", err)
-	}
-	wantSum, err := findChecksum(string(sums), tarball)
+func install(client *http.Client, sums, version, arch, destRoot string) error {
+	tarball := archiveName(version, arch)
+	wantSum, err := findChecksum(sums, tarball)
 	if err != nil {
 		return err
 	}
 
-	archive, err := fetch(client, base+"/"+tarball)
+	url := fmt.Sprintf("https://github.com/gohugoio/hugo/releases/download/v%s/%s", version, tarball)
+	archive, err := fetch(client, url)
 	if err != nil {
 		return fmt.Errorf("fetch %s: %w", tarball, err)
 	}
@@ -125,14 +131,33 @@ func fetch(client *http.Client, url string) ([]byte, error) {
 	return io.ReadAll(resp.Body)
 }
 
+var sha256Re = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+// findChecksum returns the pinned SHA-256 for filename. An entry that is not
+// 64 lowercase hex digits, or a file listed twice, is an error.
 func findChecksum(sums, filename string) (string, error) {
+	found := ""
 	for _, line := range strings.Split(sums, "\n") {
-		fields := strings.Fields(line)
-		if len(fields) == 2 && fields[1] == filename {
-			return fields[0], nil
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
 		}
+		fields := strings.Fields(line)
+		if len(fields) != 2 || fields[1] != filename {
+			continue
+		}
+		if !sha256Re.MatchString(fields[0]) {
+			return "", fmt.Errorf("checksum for %s is not a SHA-256: %q", filename, fields[0])
+		}
+		if found != "" {
+			return "", fmt.Errorf("checksums list %s more than once", filename)
+		}
+		found = fields[0]
 	}
-	return "", fmt.Errorf("no checksum entry for %s", filename)
+	if found == "" {
+		return "", fmt.Errorf("no pinned checksum for %s; add it to hugo-checksums.txt", filename)
+	}
+	return found, nil
 }
 
 func extractHugo(archive []byte, destPath string) error {

@@ -60,8 +60,8 @@ system reach it even when its code has not changed. Its tests must pass, and
 the image must start and answer, before a new version is published. The
 server's repository pins the image by its digest, so the server runs exactly
 the version that was reviewed. The versions of Hugo inside the image are
-downloaded when the image is built and checked against their published
-checksums.
+downloaded when the image is built and checked against checksums pinned in
+this repository, so a release changed after it was pinned is refused.
 
 Only one copy of the builder may run against the published folder at a time.
 A second copy finds the first one's lock and refuses to start, because two

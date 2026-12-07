@@ -1,0 +1,6 @@
+# SHA-256 of each Hugo release archive the image installs, in sha256sum's
+# format. deploy/install-hugo checks every download against this file and
+# refuses an archive that is not listed, so a new line in hugo-manifest.txt
+# needs its two lines here, copied from that release's hugo_<v>_checksums.txt.
+fafdf1a78bb49fcf477407e11cb5a4e746cb819aeb870e80253b9e3a6be3537f  hugo_0.171.1_linux-amd64.tar.gz
+332a02cf1fb8c15717befab8d80b03d47041820c208f614c6c40e3c424067f6f  hugo_0.171.1_linux-arm64.tar.gz
