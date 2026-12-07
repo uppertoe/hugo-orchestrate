@@ -29,13 +29,13 @@ and an outcome.
 ## Who can reach it
 
 Caddy is the only way in from the internet, and it passes only a few
-addresses on `hooks.rch-anaesthesia.org` to the builder:
+addresses on `hooks.example.org` to the builder:
 
 | Address | Who can reach it | What it gives |
 |---|---|---|
 | `/webhook/<site>` | Anyone, but only a correctly signed notice has any effect | A rebuild of that site |
 | `/healthz` and `/readyz` | Anyone | Whether the builder is running, and whether its first round of builds is done |
-| `/status` | Staff signed in through the gateway with an `rch.org.au` address | The outcome of each site's last build, including any error message |
+| `/status` | Staff signed in through the gateway with an address at the department's own email domain | The outcome of each site's last build, including any error message |
 
 Caddy removes the gateway's identity headers and session cookie from every
 request it passes to the builder, so the builder never holds anything that
