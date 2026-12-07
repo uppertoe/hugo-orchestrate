@@ -29,7 +29,8 @@ GitHub push ──▶ POST /webhook/{slug} ──▶ coalescing queue ──▶ 
   half-copied site, even when work and output are on different mounts. A
   failed swap restores the previous version; an empty build is refused.
 - **Multi-version Hugo**: versions from `deploy/hugo-manifest.txt` are
-  downloaded, checksum-verified and baked into the image at build time. Sites
+  downloaded, checked against the SHA-256 pinned in
+  `deploy/hugo-checksums.txt`, and baked into the image at build time. Sites
   pick a version with `build.hugo_version`; a missing version fails startup.
 - **Private repos over HTTPS tokens only** (no SSH). Tokens are injected via
   `GIT_CONFIG_*` environment variables — never argv, URLs, or disk — scoped to

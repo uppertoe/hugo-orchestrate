@@ -1,4 +1,6 @@
-# Hugo versions baked into the image (extended flavor).
+# Hugo versions baked into the image (the standard archive; Hugo stopped
+# building the extended edition in 0.170). Each version needs its two
+# checksums in hugo-checksums.txt.
 # First non-comment line is the default; remaining lines are additional
 # allowed versions selectable per site via build.hugo_version.
 0.171.1
