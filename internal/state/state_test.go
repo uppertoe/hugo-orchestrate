@@ -1,6 +1,7 @@
 package state
 
 import (
+	"reflect"
 	"testing"
 	"time"
 )
@@ -19,7 +20,8 @@ func TestStoreRoundTrip(t *testing.T) {
 		Reason:     "webhook",
 		Commit:     "abc123",
 		DurationMS: 1234,
-		Status:     "success",
+		Status:     "refused",
+		Findings:   []string{"index.html: inline-script"},
 		FinishedAt: time.Now().UTC().Truncate(time.Second),
 	}
 	if err := s.Write(in); err != nil {
@@ -29,7 +31,7 @@ func TestStoreRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out == nil || *out != in {
+	if out == nil || !reflect.DeepEqual(*out, in) {
 		t.Errorf("roundtrip mismatch: %+v != %+v", out, in)
 	}
 }

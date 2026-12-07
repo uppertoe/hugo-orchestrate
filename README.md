@@ -13,7 +13,8 @@ It is designed to run as a hardened Docker Compose app on a VPS provisioned by
 ```
 GitHub push ──▶ POST /webhook/{slug} ──▶ coalescing queue ──▶ build pipeline
                 (HMAC, size, replay,      (per-site serial,    git fetch → hugo →
-                 ref/branch gates)         global cap)         validate → atomic publish)
+                 ref/branch gates)         global cap)         validate → content check →
+                                                               atomic publish)
                                                                       │
                                               Caddy serves ◀── OUTPUT_ROOT/<publish_dir>/
 ```
@@ -28,6 +29,21 @@ GitHub push ──▶ POST /webhook/{slug} ──▶ coalescing queue ──▶ 
   swapped into the live name with a same-FS rename — readers never see a
   half-copied site, even when work and output are on different mounts. A
   failed swap restores the previous version; an empty build is refused.
+- **Content check before publishing**: `internal/contentcheck` reads the
+  finished build and refuses anything that could run script in a reader's
+  browser: inline scripts, scripts that are not files of the build, event
+  attributes, `javascript:` and non-image `data:` addresses, `srcdoc`,
+  `<base>`, CDATA, and SVG or XML that could run script or load another
+  document. A refused build is never published; the last good build stays
+  live, the state (`/status`) records `refused` with the findings, and an
+  ntfy alert goes to `ORCH_ALERT_NTFY_URL` once per commit. A check that
+  cannot finish refuses the build too, and so does a file over 8 MiB that
+  would need reading or a tag with more than 256 attributes, which keep the
+  check's memory well inside the container's limit. A refused build is
+  removed at once. `build.content_check: warn` publishes
+  and records the findings instead, for a site whose pages still carry inline
+  script. `go run ./cmd/contentcheck public/ https://site.example.org` shows
+  what the check would refuse in a local build.
 - **Multi-version Hugo**: versions from `deploy/hugo-manifest.txt` are
   downloaded, checked against the SHA-256 pinned in
   `deploy/hugo-checksums.txt`, and baked into the image at build time. Sites
@@ -81,6 +97,8 @@ Durations use Go syntax (`90s`, `10m`, `1h`).
 | `ORCH_HUGO_MANIFEST_PATH` | `/etc/orchestrator/hugo-manifest.txt` | Installed-version source of truth. |
 | `ORCH_HUGO_BIN_ROOT` | `/opt/hugo` | `<root>/<version>/hugo`. |
 | `ORCH_HUGO_MEMORY_LIMIT` | _(unset)_ | Soft heap ceiling for the Hugo subprocess, passed as `GOMEMLIMIT` (e.g. `768MiB`). Hugo collects harder near the limit rather than being killed at it. |
+| `ORCH_ALERT_NTFY_URL` | _(unset)_ | An ntfy topic URL that is told when the content check refuses a build. Unset sends no alert. |
+| `ORCH_ALERT_NTFY_TOKEN` | _(unset)_ | The topic's bearer token, if it needs one. |
 
 ### `sites.yaml`
 
@@ -98,6 +116,7 @@ sites:
       hugo_version: 0.171.1          # default: manifest's first line; must be listed there
       timeout: 8m                    # default: ORCH_BUILD_TIMEOUT
       submodules_remote: false       # true: submodules follow their branch tip
+      content_check: enforce         # default: enforce (refuse); warn publishes and records findings
     webhook:
       provider: github               # only value
       secret_env: DOCS_WEBHOOK_SECRET
