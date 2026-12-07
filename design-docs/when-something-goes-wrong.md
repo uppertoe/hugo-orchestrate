@@ -11,7 +11,7 @@ If a site fails to build, readers notice nothing: the previous version stays
 online until a later build succeeds. The builder records the failure, with the
 tail of Hugo's own message, in the site's status record and in its log. The
 author can read the reason on the status page at
-`hooks.rch-anaesthesia.org/status` and push a fix, which the builder picks up
+`hooks.example.org/status` and push a fix, which the builder picks up
 in the usual way.
 
 A failure in one site does not hold up the others. Each site is built and

@@ -11,7 +11,7 @@ that site's main branch, and the builder publishes it within about a minute.
 ## The path
 
 1. **A push.** Someone pushes to the site's repository on GitHub. GitHub sends
-   a short notice, called a webhook, to `hooks.rch-anaesthesia.org`, signed
+   a short notice, called a webhook, to `hooks.example.org`, signed
    with a secret that only GitHub and the builder know.
 2. **The checks at the door.** The builder confirms the notice is genuine,
    that it concerns a push and not some other event, that it has not been seen
@@ -36,7 +36,7 @@ that site's main branch, and the builder publishes it within about a minute.
    builds of each site in its working area and deletes older ones.
 8. **The record.** The builder writes down the outcome: the commit, how long
    the build took, whether it succeeded and, if not, why. The status page at
-   `hooks.rch-anaesthesia.org/status` shows these records to signed-in staff.
+   `hooks.example.org/status` shows these records to signed-in staff.
 
 ## Several pushes at once
 
