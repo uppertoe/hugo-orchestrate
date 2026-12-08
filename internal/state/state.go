@@ -15,12 +15,16 @@ import (
 
 // SiteState records the outcome of a site's most recent build.
 type SiteState struct {
-	Slug       string    `json:"slug"`
-	Reason     string    `json:"reason"`
-	Commit     string    `json:"commit"`
-	DurationMS int64     `json:"duration_ms"`
-	Status     string    `json:"status"` // success | failed
-	Error      string    `json:"error,omitempty"`
+	Slug       string `json:"slug"`
+	Reason     string `json:"reason"`
+	Commit     string `json:"commit"`
+	DurationMS int64  `json:"duration_ms"`
+	Status     string `json:"status"` // success | failed | refused
+	Error      string `json:"error,omitempty"`
+	// Findings lists what the pre-publish content check found: why a
+	// refused build was not published, or what a site in warn mode
+	// published anyway. At most 20 are kept.
+	Findings   []string  `json:"findings,omitempty"`
 	FinishedAt time.Time `json:"finished_at"`
 }
 

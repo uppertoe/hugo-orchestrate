@@ -68,7 +68,18 @@ type BuildSpec struct {
 	// repo records, so a site that gathers content from other repos picks up
 	// their latest push without a pointer bump in the site repo.
 	SubmodulesRemote bool `yaml:"submodules_remote"`
+	// ContentCheck decides what the pre-publish content check does with a
+	// build that could run script in a reader's browser: "enforce" (the
+	// default) refuses to publish it and keeps the last good build live;
+	// "warn" publishes it and records the findings. See internal/contentcheck.
+	ContentCheck string `yaml:"content_check"`
 }
+
+// Content check modes.
+const (
+	ContentCheckEnforce = "enforce"
+	ContentCheckWarn    = "warn"
+)
 
 // WebhookSpec configures the GitHub webhook for a site.
 type WebhookSpec struct {
@@ -161,6 +172,13 @@ func validateSite(s *Site, getenv Getenv) error {
 		if err != nil || (bu.Scheme != "http" && bu.Scheme != "https") || bu.Host == "" {
 			return fmt.Errorf("base_url %q must be an absolute http(s) URL", s.BaseURL)
 		}
+	}
+	switch s.Build.ContentCheck {
+	case "":
+		s.Build.ContentCheck = ContentCheckEnforce
+	case ContentCheckEnforce, ContentCheckWarn:
+	default:
+		return fmt.Errorf("build.content_check %q must be %q or %q", s.Build.ContentCheck, ContentCheckEnforce, ContentCheckWarn)
 	}
 	if s.Build.HugoVersion != "" && !hugoVersionRe.MatchString(s.Build.HugoVersion) {
 		return fmt.Errorf("build.hugo_version %q must be X.Y.Z", s.Build.HugoVersion)

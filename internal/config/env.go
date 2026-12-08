@@ -5,6 +5,7 @@ package config
 
 import (
 	"fmt"
+	"net/url"
 	"path/filepath"
 	"strconv"
 	"time"
@@ -31,6 +32,11 @@ type Env struct {
 	WebhookReplayWindow time.Duration
 	HugoManifestPath    string
 	HugoBinRoot         string
+	// AlertURL is an ntfy topic URL that receives a message when the
+	// content check refuses a build; empty sends none. AlertToken is its
+	// bearer token, if the topic needs one.
+	AlertURL   string
+	AlertToken string
 }
 
 // Getenv is the lookup function shape used by LoadEnv, matching os.Getenv.
@@ -66,6 +72,14 @@ func LoadEnv(getenv Getenv) (*Env, error) {
 	// (hugo is a Go program): under pressure it collects harder instead of
 	// growing until the host suffers. Empty leaves hugo unconstrained.
 	e.HugoMemoryLimit = stringVar(getenv, "ORCH_HUGO_MEMORY_LIMIT", "")
+	e.AlertURL = stringVar(getenv, "ORCH_ALERT_NTFY_URL", "")
+	e.AlertToken = stringVar(getenv, "ORCH_ALERT_NTFY_TOKEN", "")
+	if e.AlertURL != "" {
+		u, err := url.Parse(e.AlertURL)
+		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+			return nil, fmt.Errorf("ORCH_ALERT_NTFY_URL must be an http(s) URL of an ntfy topic, got %q", e.AlertURL)
+		}
+	}
 
 	var err error
 	// Default 1: the target is a small single-vCPU VPS, where two Hugo builds
