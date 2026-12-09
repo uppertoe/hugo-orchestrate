@@ -66,6 +66,23 @@ GitHub push ──▶ POST /webhook/{slug} ──▶ coalescing queue ──▶ 
   Cross-host *private* submodules also need credential handling that v1
   doesn't provide (same-host private submodules work).
 
+### Hugo's security policy
+
+The orchestrator sets Hugo's security policy for every build through Hugo's
+`HUGO_SECURITY_*` environment overrides. Hugo applies those after the site's
+own configuration, so a site's `hugo.toml` cannot widen the policy.
+
+- Hugo may run only `git`, for sites that set `enableGitInfo`, and `git`
+  sees only `PATH` and `HOME`.
+- Templates may read only `HUGO_*` variables with `getenv`.
+- `resources.GetRemote` may fetch only from `https://cdn.jsdelivr.net/` and
+  `https://unpkg.com/`, the two CDNs the Hextra theme uses, and only with GET.
+- Inline shortcodes are off.
+
+A site that needs PostCSS, Dart Sass, AsciiDoc or another CDN will not build
+until `SecurityPolicy` in `internal/build/hugo.go` is widened and a new image
+is released.
+
 ### Sites that gather content from other repos
 
 A site can pull content from other repos as git submodules and mount them
