@@ -148,3 +148,92 @@ func TestEndToEndBuild(t *testing.T) {
 		t.Errorf("WaitFirstPass: %v", err)
 	}
 }
+
+// failingHugo leaves a partial build behind and then fails, as a real hugo
+// does when a page's front matter cannot be parsed.
+const failingHugo = `#!/bin/sh
+dest=""
+prev=""
+for a in "$@"; do
+  [ "$prev" = "--destination" ] && dest="$a"
+  prev="$a"
+done
+mkdir -p "$dest"
+echo partial > "$dest/partial.html"
+echo "ERROR: front matter is not valid YAML" >&2
+exit 1
+`
+
+// TestFailedBuildsAreRetained runs a site that fails on every push and checks
+// that build retention holds the builds directory to the configured count.
+func TestFailedBuildsAreRetained(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	root := t.TempDir()
+	repo := filepath.Join(root, "src-repo")
+	if err := os.MkdirAll(filepath.Join(repo, "content"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "content", "page.html"), []byte("rev1"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitRun(t, repo, "init", "-q", "-b", "main")
+	gitRun(t, repo, "add", ".")
+	gitRun(t, repo, "commit", "-q", "-m", "rev1")
+
+	binRoot := filepath.Join(root, "hugo-bin")
+	if err := os.MkdirAll(filepath.Join(binRoot, "0.155.3"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(binRoot, "0.155.3", "hugo"), []byte(failingHugo), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	manifest := filepath.Join(root, "hugo-manifest.txt")
+	if err := os.WriteFile(manifest, []byte("0.155.3\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	env, err := config.LoadEnv(func(k string) string {
+		return map[string]string{
+			"ORCH_STATIC_ROOT":           filepath.Join(root, "static"),
+			"ORCH_HUGO_MANIFEST_PATH":    manifest,
+			"ORCH_HUGO_BIN_ROOT":         binRoot,
+			"ORCH_GIT_TIMEOUT":           "30s",
+			"ORCH_BUILD_TIMEOUT":         "30s",
+			"ORCH_OPERATION_RETRIES":     "0",
+			"ORCH_BUILD_RETENTION_COUNT": "3",
+		}[k]
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	catalog, err := hugo.LoadCatalog(manifest, binRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	layout := config.NewLayout(env)
+	states, err := state.NewStore(layout.StateDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	site := &config.Site{Slug: "docs", Repo: "file://" + repo, Branch: "main", PublishDir: "docs", HugoEnv: "production"}
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	orch, err := New(env, []*config.Site{site}, catalog, states, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 10; i++ {
+		orch.BuildSite(context.Background(), "docs", "push")
+	}
+	st, err := states.Read("docs")
+	if err != nil || st == nil || st.Status != "failed" {
+		t.Fatalf("state = %+v, err %v; want a failed build", st, err)
+	}
+	entries, err := os.ReadDir(layout.BuildsDir("docs"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 3 {
+		t.Errorf("%d build directories remain after 10 failed builds, want 3", len(entries))
+	}
+}

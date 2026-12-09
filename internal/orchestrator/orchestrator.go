@@ -156,6 +156,13 @@ func (o *Orchestrator) runPipeline(ctx context.Context, site *config.Site, log *
 
 	buildID := fmt.Sprintf("%s-%04d", time.Now().UTC().Format("20060102-150405"), o.buildSeq.Add(1)%10000)
 	buildDir := o.layout.BuildDir(site.Slug, buildID)
+	// Retention applies to every outcome, so a site that fails on each push
+	// cannot fill the disk with builds that were never published.
+	defer func() {
+		if perr := publish.PruneBuilds(o.layout.BuildsDir(site.Slug), o.env.BuildRetentionCount, buildID); perr != nil {
+			log.Warn("build retention pruning failed", "error", perr)
+		}
+	}()
 	timeout := o.env.BuildTimeout
 	if site.Build.Timeout > 0 {
 		timeout = time.Duration(site.Build.Timeout)
@@ -199,9 +206,6 @@ func (o *Orchestrator) runPipeline(ctx context.Context, site *config.Site, log *
 		return commit, nil, err
 	}
 
-	if err := publish.PruneBuilds(o.layout.BuildsDir(site.Slug), o.env.BuildRetentionCount); err != nil {
-		log.Warn("build retention pruning failed", "error", err)
-	}
 	return commit, warnings, nil
 }
 

@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"syscall"
@@ -148,8 +149,10 @@ func SweepOrphans(outputRoot string) ([]string, error) {
 }
 
 // PruneBuilds keeps the newest `keep` build directories under buildsDir
-// (ordered by modification time) and removes the rest.
-func PruneBuilds(buildsDir string, keep int) error {
+// (ordered by modification time) and removes the rest, whatever became of each
+// build. Directories named in protect are never removed, so a build in
+// progress is safe even if its time sorts oddly.
+func PruneBuilds(buildsDir string, keep int, protect ...string) error {
 	entries, err := os.ReadDir(buildsDir)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
@@ -177,6 +180,9 @@ func PruneBuilds(buildsDir string, keep int) error {
 	}
 	sort.Slice(dirs, func(i, j int) bool { return dirs[i].mod > dirs[j].mod }) // newest first
 	for _, d := range dirs[keep:] {
+		if slices.Contains(protect, d.name) {
+			continue
+		}
 		if err := os.RemoveAll(filepath.Join(buildsDir, d.name)); err != nil {
 			return fmt.Errorf("prune build %s: %w", d.name, err)
 		}
