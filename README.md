@@ -4,8 +4,13 @@ A small-footprint static-site orchestrator: a single Go binary that builds
 Hugo sites from Git on GitHub webhooks and publishes each atomically to its
 own output directory for a separate Caddy to serve.
 
+hugo-orchestrate is a shared service of Backbar, a platform that lets small organisations run small, secure and inexpensive apps built largely with AI help. Any
+Backbar instance may run it, and it holds no instance's content.
+[How it fits together](https://github.com/uppertoe/vps-base-template/blob/main/design-docs/how-it-fits-together.md) describes the whole platform.
+
 This is the Go rewrite specified in [GO_REWRITE_PLAN.md](GO_REWRITE_PLAN.md).
-It is designed to run as a hardened Docker Compose app on a VPS provisioned by
+It is designed to run as a hardened Docker Compose app on a Backbar server, a
+Theatre made from
 [server-instance-template](https://github.com/uppertoe/server-instance-template).
 
 ## How it works

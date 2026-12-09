@@ -8,7 +8,8 @@ weight: 3
 lastmod: 2026-11-02
 ---
 
-The department's homepage, the handbooks, the regional anaesthesia site and
+The site builder is a shared service of Backbar, and any Backbar instance may
+run it. The department's homepage, the handbooks, the regional anaesthesia site and
 this design-docs site are all static websites written in Markdown and built
 with Hugo. The site builder is the small program on the
 [department server](../server/_index.md) that turns each site's repository into
