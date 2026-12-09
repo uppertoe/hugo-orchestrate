@@ -35,7 +35,8 @@ func TestGitEnvAuthHeaderScopedToHost(t *testing.T) {
 		t.Fatal(err)
 	}
 	joined := strings.Join(env, "\n")
-	if !strings.Contains(joined, "GIT_CONFIG_KEY_0=http.https://github.com/.extraHeader") {
+	if !strings.Contains(joined, "GIT_CONFIG_COUNT=2") ||
+		!strings.Contains(joined, "GIT_CONFIG_KEY_1=http.https://github.com/.extraHeader") {
 		t.Errorf("auth header not scoped to origin host:\n%s", joined)
 	}
 	if strings.Contains(joined, "tok123") {
@@ -59,8 +60,14 @@ func TestGitEnvAnonymous(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(strings.Join(env, "\n"), "GIT_CONFIG_COUNT") {
+	joined := strings.Join(env, "\n")
+	if strings.Contains(joined, "extraHeader") || strings.Contains(joined, "AUTHORIZATION") {
 		t.Error("anonymous site must not get auth config")
+	}
+	for _, want := range []string{"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=fetch.prune", "GIT_CONFIG_VALUE_0=true"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("missing %q:\n%s", want, joined)
+		}
 	}
 }
 

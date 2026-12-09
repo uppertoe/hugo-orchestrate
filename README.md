@@ -75,6 +75,9 @@ tip of their tracking branch (`git submodule update --remote`), so a push to
 a content repo reaches the site without bumping the pointer in the site repo.
 Point the content repo's webhook at the site's `/webhook/<slug>` with the
 site's secret; the push must be to the branch named in `sites.yaml`.
+Every fetch, submodule fetches included, runs with `fetch.prune=true`, so a
+branch deleted or renamed upstream (even `x` to `x/y`) never leaves a stale
+remote-tracking ref that blocks later fetches.
 
 ## Configuration
 
