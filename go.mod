@@ -1,7 +1,7 @@
 module github.com/uppertoe/hugo-orchestrate
 
-go 1.23.3
+go 1.26.0
 
 require gopkg.in/yaml.v3 v3.0.1
 
-require golang.org/x/net v0.40.0
+require golang.org/x/net v0.65.0
