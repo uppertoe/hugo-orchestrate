@@ -31,7 +31,7 @@ RUN go run ./deploy/install-hugo \
 # Stage 3: runtime. Not distroless/static: we shell out to the real git
 # binary (Hugo themes are commonly git submodules), and hugo_extended is
 # dynamically linked against libstdc++.
-FROM debian:bookworm-slim@sha256:99c0b25c46d0214d5a2091092e7908907dcaecd6a962cde0ac700acee222b6f3
+FROM debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c
 # apt-get upgrade picks up Debian security fixes published after the
 # bookworm-slim tag was last rebuilt.
 RUN apt-get update \
