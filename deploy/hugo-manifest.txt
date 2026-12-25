@@ -4,3 +4,4 @@
 # First non-comment line is the default; remaining lines are additional
 # allowed versions selectable per site via build.hugo_version.
 0.171.1
+0.173.0
